@@ -19,19 +19,21 @@ cd bv_ml
 
 ### 2. Create and activate the Conda environment
 
+If `conda` is unavailable on the OSC login node, load a Miniconda module.
+On Ascend, use `module load miniconda3/24.1.2-py310`. From the repository root,
+run the following in Bash.
+The environment uses Python 3.11 and PyTorch's CUDA 12.6 wheels for Linux x86-64.
+
 ```bash
+source "$(conda info --base)/etc/profile.d/conda.sh"
 conda env create -f environment.yml
 conda activate bv_ml
+python -m pip check
 ```
 
 The environment sets `PYTHONPATH=.`. Run the commands below from the repository
-root with this environment active.
-
-To add RF-DETR to an existing environment, run:
-
-```bash
-python -m pip install 'rfdetr[train]==1.11.2'
-```
+root with this environment active. RF-DETR's training dependencies are installed
+by `environment.yml`.
 
 MMDetection uses a separate environment because its MMCV 2.1.0 wheel targets
 PyTorch 2.1.0 and CUDA 12.1. Create it from the repository root:
@@ -187,3 +189,34 @@ and Slurm logs under `out/2026-2027/` in your checkout. W&B runs use the
 
 For later sessions, activate `bv_ml` and run the model file from the repository
 root. Environment creation, the dataset symlink, and W&B login are setup steps.
+
+## Evaluate object detection weights
+
+In a GPU allocation, run the evaluator with a LightlyTrain model name or a path
+to exported `.pt` weights or a `.ckpt` checkpoint.
+
+```bash
+python -m models.lightly.evaluate --weights ltdetrv2-l-coco \
+  --dataset data/v003.roboflow --output out/analysis/ltdetrv2-l-coco-v003.json
+```
+
+For RF-DETR 2XLarge, install the optional `plus` package in `bv_ml`. Pass
+`rfdetr-2xlarge` for the published model or a local 2XLarge `.pth` file.
+
+```bash
+python -m pip install 'rfdetr[plus]==1.11.2'
+python -m models.rfdetr.evaluate --weights rfdetr-2xlarge --batch-size 4 \
+  --dataset data/v003.roboflow --output out/analysis/rfdetr-2xl-v003.json
+```
+
+The default sample uses up to 300 validation images whose filenames start with
+`train_`. Use `--split`, `--prefix`, and `--limit` to select a different sample.
+If more images match than the limit, `--seed` controls the reproducible sample.
+The report records the filenames, COCO mAP and recall, and per-class scores for
+classes with ground-truth boxes in the sample.
+
+Add `--slice-size 1280` to evaluate overlapping square crops plus a full-image
+pass. The evaluator uses 20% overlap for the crop stride and class-wise
+non-maximum suppression at 0.50 IoU to merge detections. The report also includes
+precision, recall, F1, and detection counts at 0.50 IoU and the confidence cutoff
+set by `--confidence`, which defaults to 0.50.
